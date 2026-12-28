@@ -255,6 +255,46 @@
   "gear": {
     "type": "taildragger, carbon main gear, steerable tailwheel",
     "main_wheel_diameter_m": 0.05,
-    "src": "official type; dimensions est"
+    "src": "official type; dimensions est",
+    "contact_points": [
+      [
+        0.165,
+        -0.255,
+        -0.168
+      ],
+      [
+        0.165,
+        -0.255,
+        0.168
+      ],
+      [
+        -0.735,
+        -0.07,
+        0
+      ]
+    ],
+    "hull_points": [
+      [
+        0,
+        -0.02,
+        -0.61
+      ],
+      [
+        0,
+        -0.02,
+        0.61
+      ],
+      [
+        0.505,
+        -0.03,
+        0
+      ],
+      [
+        -0.7,
+        0.31,
+        0
+      ]
+    ],
+    "_comment": "contact_points/hull_points: 기체좌표(x 앞, y 위, z 오른쪽), models/skywing-angel-48.glb 의 바퀴·끝단 위치와 일치"
   }
 }

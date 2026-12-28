@@ -110,17 +110,62 @@ export function buildProcedural(params, spec) {
 export async function loadModel(params, spec) {
   if (spec.type === 'gltf') {
     const gltf = await new GLTFLoader().loadAsync(spec.url);
-    const g = gltf.scene; g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const g = gltf.scene;
+    const upgraded = new Map();
+    g.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      // 도장면: 클리어코트가 있는 물리 재질로 승격 (버텍스 컬러 도색 유지)
+      const m0 = o.material;
+      if (m0 && m0.isMeshStandardMaterial && !m0.transparent) {
+        if (!upgraded.has(m0)) {
+          const pm = new THREE.MeshPhysicalMaterial({ color: m0.color, map: m0.map, vertexColors: m0.vertexColors, metalness: m0.metalness, roughness: m0.roughness, side: m0.side, name: m0.name });
+          pm.clearcoat = 0.7; pm.clearcoatRoughness = 0.12; pm.envMapIntensity = 1.2; pm.roughness = Math.max(0.25, m0.roughness);
+          upgraded.set(m0, pm);
+        }
+        o.material = upgraded.get(m0);
+      } else if (m0 && m0.transparent) { m0.depthWrite = false; m0.envMapIntensity = 1.5; }
+    });
+    // 좌표계 맞춤: 래퍼 그룹에 회전/오프셋/스케일 적용 (부품 로컬축은 그대로 유지)
+    const wrap = new THREE.Group(); wrap.add(g);
+    if (spec.rotation_deg) g.rotation.set(...spec.rotation_deg.map((d) => (d * Math.PI) / 180));
+    if (spec.offset) g.position.set(...spec.offset);
     if (spec.scale) g.scale.setScalar(spec.scale);
-    return g;
+    const P = spec.parts || {};
+    const find = (n) => (n ? g.getObjectByName(n) : null);
+    wrap.userData.prop = find(P.prop || 'prop');
+    wrap.userData.surfaces = { ail_l: find(P.ail_l || 'ail_l'), ail_r: find(P.ail_r || 'ail_r'), elev: find(P.elev || 'elev'), rud: find(P.rud || 'rud') };
+    wrap.userData.wheels = (P.wheels || ['wheel_l', 'wheel_r']).map(find).filter(Boolean);
+    // 프롭 블러 디스크 (회전수 높을 때 반투명)
+    if (wrap.userData.prop) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.15, 32), new THREE.MeshBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+      disc.position.z = 0.012; wrap.userData.prop.add(disc); wrap.userData.propDisc = disc;
+    }
+    return wrap;
   }
   return buildProcedural(params, spec);
 }
 
-/** Per-frame visual update: prop spin/blur. */
-export function animateModel(model, rpmFrac, dt) {
-  const p = model.userData.prop; if (!p) return;
-  p.rotation.x += rpmFrac * 300 * dt;
-  model.userData.propDisc.material.opacity = Math.min(0.35, rpmFrac * 0.5);
-  model.userData.propBlade.visible = rpmFrac < 0.15;
+/** Per-frame visual update: prop spin/blur, control surfaces, wheels. */
+export function animateModel(model, rpmFrac, dt, inp, rates, speed) {
+  const u = model.userData; const p = u.prop; if (!p) return;
+  if (u.propBlade) { // procedural model: prop axis = x
+    p.rotation.x += rpmFrac * 300 * dt;
+    u.propDisc.material.opacity = Math.min(0.35, rpmFrac * 0.5);
+    u.propBlade.visible = rpmFrac < 0.15;
+    return;
+  }
+  // glTF model: prop spins about its local z (glTF nose axis)
+  p.rotation.z += rpmFrac * 300 * dt;
+  if (u.propDisc) u.propDisc.material.opacity = Math.min(0.3, Math.max(0, rpmFrac - 0.1) * 0.5);
+  if (inp && rates && u.surfaces) {
+    const d2r = Math.PI / 180;
+    const a = inp.ail * (rates.ail || 15) * d2r, e = inp.ele * (rates.ele || 15) * d2r, r = inp.rud * (rates.rud || 30) * d2r;
+    const S = u.surfaces;
+    if (S.ail_r) S.ail_r.rotation.x = a;      // 오른쪽 에일러론 뒷전 위로 = 우측 롤
+    if (S.ail_l) S.ail_l.rotation.x = -a;
+    if (S.elev) S.elev.rotation.x = e;         // 뒷전 위로 = 기수 들림
+    if (S.rud) S.rud.rotation.y = r;           // 뒷전 오른쪽 = 우측 요
+  }
+  if (u.wheels && speed !== undefined) for (const w of u.wheels) w.rotation.x -= (speed / 0.028) * dt;
 }

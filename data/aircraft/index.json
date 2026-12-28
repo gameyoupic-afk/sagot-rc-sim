@@ -1,12 +1,38 @@
 {
-  "_comment": "기체 레지스트리. 새 기체는 여기에 항목을 추가하고 params(물리 파라미터 JSON)와 model(procedural 스펙 또는 glTF 경로)을 지정한다.",
+  "_comment": "기체 레지스트리. 새 기체는 여기에 항목을 추가하고 params(물리 파라미터 JSON)와 model(procedural 스펙 또는 glTF 경로)을 지정한다. procedural 예시: {\"type\":\"procedural\",\"preset\":\"pattern\",\"livery\":{\"base\":\"#f4f4f4\",\"accent\":\"#d7262b\",\"accent2\":\"#1b3f9c\",\"bottom\":\"#2a2a2a\"}}",
   "default": "skywing-angel-48",
   "aircraft": [
     {
       "id": "skywing-angel-48",
       "name": "Skywing 48\" Angel F3A",
       "params": "data/aircraft/skywing-angel-48.json",
-      "model": { "type": "procedural", "preset": "pattern", "livery": { "base": "#f4f4f4", "accent": "#d7262b", "accent2": "#1b3f9c", "bottom": "#2a2a2a" } }
+      "model": {
+        "type": "gltf",
+        "url": "models/skywing-angel-48.glb",
+        "scale": 1,
+        "rotation_deg": [
+          0,
+          90,
+          0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "parts": {
+          "prop": "prop",
+          "ail_l": "ail_l",
+          "ail_r": "ail_r",
+          "elev": "elev",
+          "rud": "rud",
+          "wheels": [
+            "wheel_l",
+            "wheel_r"
+          ]
+        },
+        "_comment": "tools/build_angel_blender.py 로 생성. rotation_deg 는 glTF(기수 +Z) → 시뮬레이터(기수 +X) 변환."
+      }
     }
   ]
 }

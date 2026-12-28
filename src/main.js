@@ -206,7 +206,7 @@ async function boot() {
     }
     // visuals
     ac.model.position.copy(fm.pos); ac.model.quaternion.copy(fm.q);
-    animateModel(ac.model, fm.rpmFrac, dt);
+    animateModel(ac.model, fm.rpmFrac, dt, inp, rates, fm.vel.length());
     env.followShadow(fm.pos);
     env.update(now / 1000); terrain.update(now / 1000); veg.update(now / 1000);
     rig.update(dt, fm.pos, fm.q, fm.vel);
