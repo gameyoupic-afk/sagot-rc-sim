@@ -16,7 +16,9 @@ const CLOUD_FRAG = /* glsl */`
     vec2 p = vWorld.xz * 0.00045 + vec2(uTime * 0.004, uTime * 0.0015);
     float n = fbm(p);
     float macro = fbm(p * 0.18 + 3.1);
-    float d = smoothstep(1.0 - uCover - 0.25, 1.0 - uCover + 0.25, n * 0.75 + macro * 0.45);
+    float v = n * 0.75 + macro * 0.45;
+    float th = 1.05 - uCover;
+    float d = smoothstep(th, th + 0.14, v);
     if (d < 0.01) discard;
     float n2 = fbm(p + uSunDir.xz * 0.02);
     float lit = clamp(1.0 - (n2 - n) * 6.0, 0.35, 1.0);
@@ -24,8 +26,8 @@ const CLOUD_FRAG = /* glsl */`
     float dist = distance(vWorld.xz, cameraPosition.xz);
     float fog = 1.0 - exp(-dist / uFogDist);
     col = mix(col, uFog, fog);
-    float alpha = d * (1.0 - fog * 0.9);
-    gl_FragColor = vec4(col, alpha * 0.92);
+    float alpha = d * (1.0 - fog * 0.95);
+    gl_FragColor = vec4(col, alpha * 0.9);
   }`;
 
 export class Environment {
@@ -48,7 +50,7 @@ export class Environment {
 
     this.cloudMat = new THREE.ShaderMaterial({
       vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color(1, 1, 1) }, uCover: { value: 0.45 }, uFog: { value: new THREE.Color(0xc9d6e2) }, uFogDist: { value: 9000 } },
+      uniforms: { uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color(1, 1, 1) }, uCover: { value: 0.38 }, uFog: { value: new THREE.Color(0xc9d6e2) }, uFogDist: { value: 6000 } },
     });
     this.clouds = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), this.cloudMat);
     this.clouds.rotation.x = -Math.PI / 2; this.clouds.position.y = 1600; this.clouds.frustumCulled = false;
