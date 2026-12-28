@@ -137,7 +137,7 @@ export class Vegetation {
         m.makeRotationY(hash(p.x, p.z) * 6.28).setPosition(p.x, y - 0.1, p.z); m.scale(new THREE.Vector3(p.s, p.s * (0.9 + hash(p.x, p.z + 1) * 0.5), p.s));
         mesh.setMatrixAt(i, m);
         col.setRGB(p.c[0] / 255, p.c[1] / 255, p.c[2] / 255).convertSRGBToLinear();
-        const hsl = {}; col.getHSL(hsl); const vh = hash(p.x * 1.3, p.z * 0.7); col.setHSL(0.24 + (hsl.h - 0.24) * 0.5 + (vh - 0.5) * 0.06, Math.min(0.8, hsl.s * 0.9 + 0.25), 0.16 + Math.min(0.14, hsl.l * 0.5) + vh * 0.08);
+        const hsl = {}; col.getHSL(hsl); const vh = hash(p.x * 1.3, p.z * 0.7); col.setHSL(0.25 + (hsl.h - 0.25) * 0.4 + (vh - 0.5) * 0.05, Math.min(0.6, hsl.s * 0.7 + 0.2), 0.10 + Math.min(0.1, hsl.l * 0.4) + vh * 0.07);
         mesh.setColorAt(i, col);
       });
       mesh.count = list.length; mesh.castShadow = true; mesh.receiveShadow = true;

@@ -58,6 +58,14 @@ export class Elevation {
       }).catch((e) => { console.warn('elev tile failed', e); done++; onProgress && onProgress(done / total); }));
     }
     await Promise.all(jobs);
+    // 5x5 box blur (~40 m at z14): removes DEM speckle that otherwise shows as large shaded facets on flat land
+    const src = this.data, w = this.w, h = this.h, out = new Float32Array(src.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0, n = 0;
+      for (let dy = -2; dy <= 2; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -2; dx <= 2; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; s += src[yy * w + xx]; n++; } }
+      out[y * w + x] = s / n;
+    }
+    this.data = out;
     let mn = 1e9, mx = -1e9; for (const v of this.data) { if (v < mn) mn = v; if (v > mx) mx = v; }
     this.min = mn; this.max = mx;
   }
@@ -78,6 +86,11 @@ export class Elevation {
     const ll = this.frame.toLatLon(x, z);
     return this.heightAtLatLon(ll.lat, ll.lon);
   }
+  /** Smooth normal from central differences over a wide baseline (metres). */
+  normalAt(x, z, d = 12) {
+    const hx = this.heightAt(x + d, z) - this.heightAt(x - d, z), hz = this.heightAt(x, z + d) - this.heightAt(x, z - d);
+    const n = new THREE.Vector3(-hx / (2 * d), 1, -hz / (2 * d)); return n.normalize();
+  }
 }
 
 /** Builds a tile mesh (PlaneGeometry in XZ) with heights from elevation and imagery texture. */
@@ -89,11 +102,12 @@ function buildTile(frame, elev, x, y, z, segs, material) {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const cx = (nw.x + se.x) / 2, cz = (nw.z + se.z) / 2;
+  const nrm = geo.attributes.normal; const d = Math.max(6, Math.min(30, w / segs));
   for (let i = 0; i < pos.count; i++) {
     const px = pos.getX(i) + cx, pz = pos.getZ(i) + cz;
     pos.setY(i, elev.heightAt(px, pz));
+    const n = elev.normalAt(px, pz, d); nrm.setXYZ(i, n.x, n.y, n.z);
   }
-  geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, material);
   mesh.position.set(cx, 0, cz);
   mesh.receiveShadow = true;
