@@ -8,6 +8,12 @@ import { loadModel, animateModel } from './model.js';
 import { CameraRig } from './camera.js';
 import { Props, PropEditor, PROP_TYPES } from './props.js';
 import { buildRunway } from './runway.js';
+import { Vegetation } from './vegetation.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const $ = (id) => document.getElementById(id);
 const PREFS = 'sagot-prefs-v1';
@@ -18,15 +24,26 @@ const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify(prefs));
 const canvas = $('world');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.72;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 12000);
+// post-processing: render -> (bloom) -> SMAA -> output (tonemap + sRGB)
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.18, 0.6, 0.92);
+const smaaPass = new SMAAPass(innerWidth, innerHeight);
+const outputPass = new OutputPass();
+composer.addPass(renderPass); composer.addPass(bloomPass); composer.addPass(smaaPass); composer.addPass(outputPass);
+let usePost = true;
 function applyQuality(q) {
   const pr = q === 'high' ? Math.min(2, devicePixelRatio) : q === 'medium' ? Math.min(1.5, devicePixelRatio) : 1;
-  renderer.setPixelRatio(pr);
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
+  usePost = q !== 'low'; bloomPass.enabled = q === 'high'; bloomPass.strength = 0.18;
+  renderer.shadowMap.enabled = true;
+  resize();
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize(); applyQuality(prefs.quality);
 
 // ---------- loading ----------
@@ -50,6 +67,11 @@ async function boot() {
   const rw = buildRunway(frame, terrain, site.runway); scene.add(rw.mesh);
   const props = new Props(scene, frame, terrain);
   await props.load('./data/scene/objects.json');
+  setLoad('식생 배치', 0.97);
+  await new Promise((r) => setTimeout(r, 30));
+  const veg = new Vegetation(scene, terrain, site, rw);
+  veg.build({ grassRadius: prefs.quality === 'low' ? 60 : 140, grassDensity: prefs.quality === 'high' ? 1.3 : 1.0 });
+  terrain.releasePixels();
 
   // pilot
   const pilotPos = new THREE.Vector3(0, terrain.heightAt(0, 0) + site.pilot.eyeHeight, 0);
@@ -186,6 +208,7 @@ async function boot() {
     ac.model.position.copy(fm.pos); ac.model.quaternion.copy(fm.q);
     animateModel(ac.model, fm.rpmFrac, dt);
     env.followShadow(fm.pos);
+    env.update(now / 1000); terrain.update(now / 1000); veg.update(now / 1000);
     rig.update(dt, fm.pos, fm.q, fm.vel);
     // HUD
     frames++; if (now - fpsT > 500) { $('h-fps').textContent = Math.round((frames * 1000) / (now - fpsT)); fpsT = now; frames = 0; }
@@ -199,10 +222,10 @@ async function boot() {
     const lx = m2 ? inp.rud : inp.rud, ly = m2 ? inp.thr * 2 - 1 : inp.ele, rx = inp.ail, ry = m2 ? inp.ele : inp.thr * 2 - 1;
     $('st-l').style.transform = `translate(${lx * 22}px, ${-ly * 22}px)`; $('st-r').style.transform = `translate(${rx * 22}px, ${ry * 22}px)`;
     $('s-time').textContent = `${String(Math.floor(fm.time / 60)).padStart(2, '0')}:${String(Math.floor(fm.time % 60)).padStart(2, '0')}`;
-    renderer.render(scene, camera);
+    if (usePost) composer.render(); else renderer.render(scene, camera);
   }
   requestAnimationFrame(tick);
-  window.__sim = { get ac() { return ac; }, input, rig, env, terrain, props, resetAircraft, rw, pilotPos };
+  window.__sim = { get ac() { return ac; }, input, rig, env, terrain, props, veg, resetAircraft, rw, pilotPos };
 }
 
 boot().catch((e) => { console.error(e); setLoad('오류: ' + e.message, 0); });

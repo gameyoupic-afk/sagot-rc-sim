@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const val = (p) => (p && typeof p === 'object' && 'value' in p ? p.value : p);
 
 function mat(color, rough = 0.35) {
-  return new THREE.MeshPhysicalMaterial({ color, roughness: rough, metalness: 0.05, clearcoat: 0.6, clearcoatRoughness: 0.3 });
+  return new THREE.MeshPhysicalMaterial({ color, roughness: rough, metalness: 0.05, clearcoat: 0.9, clearcoatRoughness: 0.15, envMapIntensity: 1.2 });
 }
 
 /** Tapered wing panel: root chord cr, tip chord ct, half-span s, thickness t. Extends along +z from x-centre. */
@@ -58,11 +58,17 @@ export function buildProcedural(params, spec) {
 
   // Fuselage: lofted boxes (nose, mid, tail boom) along x. Nose at +x.
   const fus = new THREE.Group();
-  const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.22, 16), base); nose.rotation.z = -Math.PI / 2; nose.position.x = 0.36; fus.add(nose);
-  const mid = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.11), base); mid.position.x = 0.04; fus.add(mid);
-  const tailBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.055, 0.62, 10), base); tailBoom.rotation.z = -Math.PI / 2; tailBoom.position.set(-0.48, 0.01, 0); fus.add(tailBoom);
+  // smooth lathed body: profile (x along fuselage, r radius), nose at +x
+  const prof = [[0.5, 0.012], [0.47, 0.04], [0.42, 0.055], [0.34, 0.064], [0.22, 0.07], [0.08, 0.07], [-0.06, 0.067], [-0.2, 0.058], [-0.36, 0.045], [-0.52, 0.032], [-0.68, 0.02], [-0.8, 0.012], [-0.82, 0.004]];
+  const lathe = new THREE.LatheGeometry(prof.map(([x, r]) => new THREE.Vector2(r, x)), 28);
+  lathe.rotateZ(-Math.PI / 2); // axis y -> x
+  lathe.scale(1, 1.2, 0.95); // slightly taller than wide, like a pattern fuselage
+  const body = new THREE.Mesh(lathe, base); fus.add(body);
+  // cheek/turtle-deck accent line
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.06), accent2); deck.position.set(-0.2, 0.06, 0); deck.scale.set(1, 1, 1); fus.add(deck);
+  const belly = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.03, 0.05), accent); belly.position.set(0.1, -0.07, 0); fus.add(belly);
   const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.09, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x334455, roughness: 0.1, metalness: 0.2, transmission: 0.3, transparent: true, opacity: 0.85 }));
-  canopy.scale.set(2.0, 0.9, 0.6); canopy.position.set(0.0, 0.06, 0); fus.add(canopy);
+  canopy.scale.set(2.2, 0.9, 0.62); canopy.position.set(0.04, 0.07, 0); fus.add(canopy);
   const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.0225, 0.07, 16), accent); spinner.rotation.z = -Math.PI / 2; spinner.position.x = 0.5; fus.add(spinner);
   fus.children.forEach((c) => { c.castShadow = true; c.receiveShadow = true; });
   root.add(fus);

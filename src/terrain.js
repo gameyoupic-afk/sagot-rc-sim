@@ -101,36 +101,63 @@ function buildTile(frame, elev, x, y, z, segs, material) {
   return mesh;
 }
 
-/** Shader patch: blend tiled detail (grass/dirt noise + normal) near the camera over the satellite colour. */
+/** Shader patch: colour-grade the imagery, blend tiled grass/dirt detail (albedo + normal) near the camera,
+ *  and treat dark-blue imagery pixels as water (low roughness, animated ripples) so the lake catches sun glints. */
 function makeTileMaterial(detail, detailNormal, near) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uDetail = { value: detail };
     shader.uniforms.uDetailN = { value: detailNormal };
     shader.uniforms.uNear = { value: near };
+    shader.uniforms.uTime = { value: 0 };
+    mat.userData.shader = shader;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D uDetail;\nuniform sampler2D uDetailN;\nuniform float uNear;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWPos; uniform sampler2D uDetail; uniform sampler2D uDetailN; uniform float uNear; uniform float uTime;
+        float tWater = 0.0; float tNearF = 0.0;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        float dist = distance(vWPos, cameraPosition);
-        float f = 1.0 - smoothstep(uNear * 0.5, uNear, dist);
-        if (f > 0.001) {
-          vec3 d1 = texture2D(uDetail, vWPos.xz * 0.35).rgb;
-          vec3 d2 = texture2D(uDetail, vWPos.xz * 0.06).rgb;
-          float lum = (d1.r * 0.6 + d2.r * 0.4);
-          diffuseColor.rgb *= mix(1.0, 0.55 + lum * 0.9, f);
+        {
+          // colour grade: more contrast + saturation than raw orthoimagery
+          vec3 c = diffuseColor.rgb;
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(vec3(l), c, 1.35);
+          c = (c - 0.5) * 1.18 + 0.5 + 0.02;
+          c = max(c, 0.0);
+          // water: dark, bluish
+          float wat = smoothstep(0.02, 0.0, c.g - c.b - 0.02) * smoothstep(0.18, 0.07, l) * smoothstep(0.0, 0.02, c.b - c.r + 0.01);
+          tWater = wat;
+          float dist = distance(vWPos, cameraPosition);
+          float f = (1.0 - smoothstep(uNear * 0.35, uNear, dist)) * (1.0 - wat);
+          tNearF = f;
+          if (f > 0.001) {
+            vec3 d1 = texture2D(uDetail, vWPos.xz * 0.45).rgb;
+            vec3 d2 = texture2D(uDetail, vWPos.xz * 0.07).rgb;
+            vec3 d = d1 * 0.65 + d2 * 0.35;
+            // keep the imagery's hue, modulate by grass detail
+            vec3 g = c * (0.55 + d * 1.1);
+            c = mix(c, g, f);
+          }
+          diffuseColor.rgb = c;
         }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.12, tWater);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
-          float dist2 = distance(vWPos, cameraPosition);
-          float f2 = 1.0 - smoothstep(uNear * 0.5, uNear, dist2);
-          if (f2 > 0.001) {
-            vec3 n1 = texture2D(uDetailN, vWPos.xz * 0.35).xyz * 2.0 - 1.0;
-            vec3 n2 = texture2D(uDetailN, vWPos.xz * 0.06).xyz * 2.0 - 1.0;
-            vec3 dn = normalize(vec3(n1.x + n2.x * 0.5, 3.0, n1.y + n2.y * 0.5));
-            normal = normalize(mix(normal, normalize(vec3(normal.x + dn.x * 0.6, normal.y, normal.z + dn.z * 0.6)), f2));
+          if (tNearF > 0.001) {
+            vec3 n1 = texture2D(uDetailN, vWPos.xz * 0.45).xyz * 2.0 - 1.0;
+            vec3 n2 = texture2D(uDetailN, vWPos.xz * 0.07).xyz * 2.0 - 1.0;
+            vec3 dn = n1 + n2 * 0.6;
+            normal = normalize(mix(normal, normalize(vec3(normal.x + dn.x * 0.9, normal.y, normal.z + dn.y * 0.9)), tNearF));
+          }
+          if (tWater > 0.001) {
+            vec2 p = vWPos.xz;
+            float w1 = sin(p.x * 0.9 + uTime * 1.3) + sin(p.y * 1.3 - uTime * 1.1) + sin((p.x + p.y) * 0.5 + uTime * 0.7);
+            float w2 = sin(p.x * 3.1 - uTime * 2.1) + sin(p.y * 2.7 + uTime * 1.7);
+            vec3 wn = normalize(vec3(w1 * 0.05 + w2 * 0.02, 1.0, w1 * 0.04 - w2 * 0.02));
+            normal = normalize(mix(normal, wn, tWater));
           }
         }`);
   };
@@ -139,7 +166,7 @@ function makeTileMaterial(detail, detailNormal, near) {
 
 /** Procedural grass/dirt detail textures (albedo-lum + normal), generated on a canvas. */
 function makeDetailTextures() {
-  const N = 256;
+  const N = 512;
   const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
   const img = g.createImageData(N, N); const d = img.data;
   const h = new Float32Array(N * N);
@@ -149,17 +176,18 @@ function makeDetailTextures() {
     const a = rnd(xi, yi), b = rnd((xi + 1) % n, yi), cc = rnd(xi, (yi + 1) % n), e = rnd((xi + 1) % n, (yi + 1) % n);
     const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); return (a * (1 - sx) + b * sx) * (1 - sy) + (cc * (1 - sx) + e * sx) * sy; };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const v = smooth(x, y, 64) * 0.5 + smooth(x, y, 16) * 0.3 + smooth(x, y, 4) * 0.2;
+    const v = smooth(x, y, 128) * 0.35 + smooth(x, y, 32) * 0.3 + smooth(x, y, 8) * 0.2 + smooth(x, y, 2) * 0.15;
     h[y * N + x] = v;
-    const k = (y * N + x) * 4; const l = Math.floor(90 + v * 165); d[k] = l; d[k + 1] = l; d[k + 2] = l; d[k + 3] = 255;
+    const k = (y * N + x) * 4; const l = 0.45 + v * 0.75; const hue = smooth(x, y, 32);
+    d[k] = Math.floor(255 * Math.min(1, l * (0.72 + hue * 0.3))); d[k + 1] = Math.floor(255 * Math.min(1, l * (0.95 + hue * 0.1))); d[k + 2] = Math.floor(255 * Math.min(1, l * (0.55 + hue * 0.15))); d[k + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  const albedo = new THREE.CanvasTexture(c); albedo.wrapS = albedo.wrapT = THREE.RepeatWrapping; albedo.colorSpace = THREE.NoColorSpace;
+  const albedo = new THREE.CanvasTexture(c); albedo.wrapS = albedo.wrapT = THREE.RepeatWrapping; albedo.colorSpace = THREE.NoColorSpace; albedo.anisotropy = 8;
   const cn = document.createElement('canvas'); cn.width = cn.height = N; const gn = cn.getContext('2d');
   const imn = gn.createImageData(N, N); const dn = imn.data;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)], dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x];
-    const k = (y * N + x) * 4; dn[k] = Math.floor(128 - dx * 400); dn[k + 1] = Math.floor(128 - dy * 400); dn[k + 2] = 255; dn[k + 3] = 255;
+    const k = (y * N + x) * 4; dn[k] = Math.max(0, Math.min(255, Math.floor(128 - dx * 900))); dn[k + 1] = Math.max(0, Math.min(255, Math.floor(128 - dy * 900))); dn[k + 2] = 255; dn[k + 3] = 255;
   }
   gn.putImageData(imn, 0, 0);
   const normal = new THREE.CanvasTexture(cn); normal.wrapS = normal.wrapT = THREE.RepeatWrapping; normal.colorSpace = THREE.NoColorSpace;
@@ -177,7 +205,8 @@ export class Terrain {
     this.elev = null;
     this.tiles = new Map();
     const det = makeDetailTextures();
-    this.material = makeTileMaterial(det.albedo, det.normal, 120);
+    this.material = makeTileMaterial(det.albedo, det.normal, 160);
+    this.pixels = []; // {z, nw, se, w, h, data} per loaded imagery tile, finest first
     this.loaded = 0; this.total = 0;
   }
 
@@ -207,7 +236,7 @@ export class Terrain {
     for (let y = t0.y; y <= t1.y; y++) for (let x = t0.x; x <= t1.x; x++) visit(x, y, imagery.outerZoom);
     plan.sort((a, b) => a.d - b.d);
     this.total = plan.length; this.loaded = 0;
-    const segsFor = (z) => (z >= 18 ? 8 : z >= 16 ? 16 : 48);
+    const segsFor = (z) => (z >= 18 ? 12 : z >= 16 ? 24 : 48);
     // Build geometry immediately (grey), textures stream in.
     const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
     const queue = plan.slice();
@@ -226,6 +255,11 @@ export class Terrain {
           tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
           tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
           mat.map = tex; mat.color.set(0xffffff); mat.needsUpdate = true;
+          if (t.z >= 16) {
+            const oc = new OffscreenCanvas(bmp.width, bmp.height); const g = oc.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+            const b = tileBounds(t.x, t.y, t.z); const nw = this.frame.toLocal(b.north, b.west), se = this.frame.toLocal(b.south, b.east);
+            this.pixels.push({ z: t.z, nw, se, w: bmp.width, h: bmp.height, data: g.getImageData(0, 0, bmp.width, bmp.height).data });
+          }
         } catch (e) { console.warn('imagery failed', t, e); }
         this.loaded++; onProgress && onProgress('위성영상', this.loaded / this.total);
       }
@@ -234,4 +268,18 @@ export class Terrain {
   }
 
   heightAt(x, z) { return this.elev ? this.elev.heightAt(x, z) : 0; }
+
+  /** Imagery colour [r,g,b] 0..255 at scene x,z from the finest loaded tile, or null. */
+  colorAt(x, z) {
+    let best = null;
+    for (const p of this.pixels) if (x >= p.nw.x && x < p.se.x && z >= p.nw.z && z < p.se.z && (!best || p.z > best.z)) best = p;
+    if (!best) return null;
+    const u = Math.floor(((x - best.nw.x) / (best.se.x - best.nw.x)) * best.w), v = Math.floor(((z - best.nw.z) / (best.se.z - best.nw.z)) * best.h);
+    const k = (v * best.w + u) * 4; return [best.data[k], best.data[k + 1], best.data[k + 2]];
+  }
+
+  /** Drop pixel caches once vegetation is placed. */
+  releasePixels() { this.pixels = []; }
+
+  update(t) { for (const m of this.group.children) { const s = m.material.userData.shader; if (s) s.uniforms.uTime.value = t; } }
 }
