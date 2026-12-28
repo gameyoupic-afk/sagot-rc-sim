@@ -136,8 +136,11 @@ function makeTileMaterial(detail, detailNormal, near) {
             vec3 d1 = texture2D(uDetail, vWPos.xz * 0.45).rgb;
             vec3 d2 = texture2D(uDetail, vWPos.xz * 0.07).rgb;
             vec3 d = d1 * 0.65 + d2 * 0.35;
-            // keep the imagery's hue, modulate by grass detail
-            vec3 g = c * (0.55 + d * 1.1);
+            float greenness = clamp((c.g - max(c.r, c.b)) * 10.0 + 0.3, 0.0, 1.0);
+            vec3 grass = c * (0.5 + d * 1.2);
+            float dl = dot(d, vec3(0.33));
+            vec3 dirt = c * (0.7 + dl * 0.7) * vec3(1.04, 1.0, 0.94) + (d1 - dl) * 0.08;
+            vec3 g = mix(dirt, grass, greenness);
             c = mix(c, g, f);
           }
           diffuseColor.rgb = c;

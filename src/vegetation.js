@@ -18,9 +18,9 @@ function grassTexture() {
 
 function windMaterial(base) {
   base.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = { value: 0 }; base.userData.shader = shader;
+    shader.uniforms.uTime = { value: 0 }; shader.uniforms.uFadeStart = { value: 45 }; shader.uniforms.uFadeEnd = { value: 110 }; base.userData.shader = shader;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uFadeStart; uniform float uFadeEnd;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           vec4 wp = instanceMatrix * vec4(position, 1.0);
@@ -28,6 +28,9 @@ function windMaterial(base) {
           float k = max(0.0, uv.y);
           transformed.x += sway * 0.12 * k * k;
           transformed.z += sway * 0.05 * k * k;
+          float dcam = distance(wp.xyz, cameraPosition);
+          float fade = 1.0 - smoothstep(uFadeStart, uFadeEnd, dcam);
+          transformed.y *= fade; // shrink into the ground with distance
         }`);
   };
   return base;
@@ -134,7 +137,7 @@ export class Vegetation {
         m.makeRotationY(hash(p.x, p.z) * 6.28).setPosition(p.x, y - 0.1, p.z); m.scale(new THREE.Vector3(p.s, p.s * (0.9 + hash(p.x, p.z + 1) * 0.5), p.s));
         mesh.setMatrixAt(i, m);
         col.setRGB(p.c[0] / 255, p.c[1] / 255, p.c[2] / 255).convertSRGBToLinear();
-        const hsl = {}; col.getHSL(hsl); col.setHSL(hsl.h, Math.min(1, hsl.s * 1.25 + 0.12), Math.min(0.45, hsl.l * 1.35 + 0.05));
+        const hsl = {}; col.getHSL(hsl); const vh = hash(p.x * 1.3, p.z * 0.7); col.setHSL(0.24 + (hsl.h - 0.24) * 0.5 + (vh - 0.5) * 0.06, Math.min(0.8, hsl.s * 0.9 + 0.25), 0.16 + Math.min(0.14, hsl.l * 0.5) + vh * 0.08);
         mesh.setColorAt(i, col);
       });
       mesh.count = list.length; mesh.castShadow = true; mesh.receiveShadow = true;
