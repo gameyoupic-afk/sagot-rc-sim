@@ -33,7 +33,7 @@ export class Environment {
     this.scene = scene; this.renderer = renderer; this.lat = lat; this.lon = lon;
     this.sky = new Sky(); this.sky.scale.setScalar(20000); scene.add(this.sky);
     const u = this.sky.material.uniforms;
-    u.turbidity.value = 2.5; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.0045; u.mieDirectionalG.value = 0.82;
+    u.turbidity.value = 3.0; u.rayleigh.value = 2.2; u.mieCoefficient.value = 0.0045; u.mieDirectionalG.value = 0.82;
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3.0);
     this.sun.castShadow = true;
@@ -73,10 +73,10 @@ export class Environment {
     this.sky.material.uniforms.sunPosition.value.copy(dir);
     this.sun.position.copy(dir).multiplyScalar(600);
     const e = Math.max(0, Math.sin(el));
-    this.sun.intensity = 0.4 + 4.2 * Math.pow(e, 0.55);
+    this.sun.intensity = 0.5 + 6.0 * Math.pow(e, 0.55);
     const warm = new THREE.Color().setHSL(0.08, 0.75, 0.55);
     this.sun.color.copy(warm).lerp(new THREE.Color(0xfff4e6), Math.min(1, e * 2.5));
-    this.hemi.intensity = 0.35 + 0.6 * e;
+    this.hemi.intensity = 0.5 + 0.9 * e;
     this.scene.fog.color.setRGB(0.70 + 0.14 * e, 0.76 + 0.1 * e, 0.84 + 0.04 * e);
     this.cloudMat.uniforms.uSunDir.value.copy(dir);
     this.cloudMat.uniforms.uSunColor.value.copy(this.sun.color).multiplyScalar(0.55 + 0.45 * Math.min(1, e * 2));
@@ -86,7 +86,7 @@ export class Environment {
     this.scene.add(this.sky);
     if (this.scene.environment) this.scene.environment.dispose();
     this.scene.environment = rt.texture;
-    this.scene.environmentIntensity = 0.6;
+    this.scene.environmentIntensity = 0.8;
   }
 
   update(t) { this.cloudMat.uniforms.uTime.value = t; }
