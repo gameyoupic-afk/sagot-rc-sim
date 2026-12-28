@@ -180,7 +180,7 @@ async function boot() {
 
   // ---------- loop ----------
   $('load').classList.add('fade');
-  let last = performance.now(), acc = 0, fpsT = 0, frames = 0;
+  let last = performance.now(), acc = 0, fpsT = 0, frames = 0, frameNo = 0;
   const FIX = 1 / 240;
   const rates = { ail: 0, ele: 0, rud: 0 };
   const fullThrows = () => { const t = ac.params.controls.throws_pattern_deg; return { ail: t.aileron.high, ele: t.elevator.high, rud: t.rudder.high }; };
@@ -223,8 +223,14 @@ async function boot() {
     $('st-l').style.transform = `translate(${lx * 22}px, ${-ly * 22}px)`; $('st-r').style.transform = `translate(${rx * 22}px, ${ry * 22}px)`;
     $('s-time').textContent = `${String(Math.floor(fm.time / 60)).padStart(2, '0')}:${String(Math.floor(fm.time % 60)).padStart(2, '0')}`;
     if (usePost) composer.render(); else renderer.render(scene, camera);
+    // Terrain materials set up on the very first frame sample a broken shadow map (large false shadow facets).
+    // Re-initialising them a few frames later (needsUpdate) fixes it.
+    frameNo++; if (frameNo === 2) veg.trees.forEach((t) => (t.castShadow = true));
   }
   requestAnimationFrame(tick);
+  const refreshTerrain = () => terrain.group.children.forEach((t) => (t.material.needsUpdate = true));
+  for (const ms of [800, 2500, 6000, 15000]) setTimeout(refreshTerrain, ms);
+  rig.onModeChange = refreshTerrain;
   window.__sim = { get ac() { return ac; }, input, rig, env, terrain, props, veg, resetAircraft, rw, pilotPos };
 }
 

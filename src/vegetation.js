@@ -140,7 +140,7 @@ export class Vegetation {
         const hsl = {}; col.getHSL(hsl); const vh = hash(p.x * 1.3, p.z * 0.7); col.setHSL(0.25 + (hsl.h - 0.25) * 0.4 + (vh - 0.5) * 0.05, Math.min(0.6, hsl.s * 0.7 + 0.2), 0.10 + Math.min(0.1, hsl.l * 0.4) + vh * 0.07);
         mesh.setColorAt(i, col);
       });
-      mesh.count = list.length; mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.count = list.length; mesh.castShadow = false; mesh.receiveShadow = true; // castShadow enabled after the first frame (see main.js): the very first shadow pass renders garbage otherwise
       mesh.computeBoundingSphere();
       this.group.add(mesh); return mesh;
     };

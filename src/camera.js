@@ -10,7 +10,8 @@ export class CameraRig {
     this.smoothTarget = new THREE.Vector3();
     this.free = { yaw: 0, pitch: -0.3, dist: 40, target: new THREE.Vector3() };
   }
-  toggle() { this.mode = this.mode === 'pilot' ? 'chase' : 'pilot'; }
+  toggle() {
+    if (this.onModeChange) setTimeout(this.onModeChange, 50); this.mode = this.mode === 'pilot' ? 'chase' : 'pilot'; }
   update(dt, aircraftPos, aircraftQuat, aircraftVel) {
     const cam = this.camera;
     if (this.mode === 'pilot') {
