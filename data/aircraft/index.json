@@ -1,0 +1,12 @@
+{
+  "_comment": "기체 레지스트리. 새 기체는 여기에 항목을 추가하고 params(물리 파라미터 JSON)와 model(procedural 스펙 또는 glTF 경로)을 지정한다.",
+  "default": "skywing-angel-48",
+  "aircraft": [
+    {
+      "id": "skywing-angel-48",
+      "name": "Skywing 48\" Angel F3A",
+      "params": "data/aircraft/skywing-angel-48.json",
+      "model": { "type": "procedural", "preset": "pattern", "livery": { "base": "#f4f4f4", "accent": "#d7262b", "accent2": "#1b3f9c", "bottom": "#2a2a2a" } }
+    }
+  ]
+}

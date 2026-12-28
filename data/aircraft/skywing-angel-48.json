@@ -1,0 +1,260 @@
+{
+  "name": "Skywing RC 48\" PP Angel F3A 30E",
+  "source_notes": "official = manufacturer/retailer spec, sister = same 48in 30E series manual, est = derived or typical. See docs/angel48-spec.md",
+  "units": "SI (m, kg, s, rad)",
+  "mass": {
+    "value": 1.21,
+    "range": [
+      1.21,
+      1.26
+    ],
+    "src": "official (4S 2200-2600 mAh)"
+  },
+  "inertia_kgm2": {
+    "Ixx": 0.045,
+    "Iyy": 0.08,
+    "Izz": 0.12,
+    "src": "est"
+  },
+  "geometry": {
+    "wing_span_m": {
+      "value": 1.219,
+      "src": "official"
+    },
+    "wing_area_m2": {
+      "value": 0.292,
+      "src": "official"
+    },
+    "aspect_ratio": {
+      "value": 5.09,
+      "src": "est (b^2/S)"
+    },
+    "mean_chord_m": {
+      "value": 0.24,
+      "src": "est (S/b); measure real MAC"
+    },
+    "length_m": {
+      "value": 1.259,
+      "src": "official (Probuild lists 1.192)"
+    },
+    "tail_arm_m": {
+      "value": 0.62,
+      "src": "est; measure LE-to-stab 25% chord"
+    },
+    "htail_area_m2": {
+      "value": 0.06,
+      "src": "est ~20% of wing; measure"
+    },
+    "vtail_area_m2": {
+      "value": 0.03,
+      "src": "est; measure"
+    },
+    "aileron_chord_fraction": {
+      "value": 0.25,
+      "src": "est; measure"
+    },
+    "elevator_chord_fraction": {
+      "value": 0.4,
+      "src": "est; measure"
+    },
+    "rudder_chord_fraction": {
+      "value": 0.45,
+      "src": "est; measure"
+    },
+    "cg_from_wing_LE_m": {
+      "value": 0.07,
+      "src": "est (~28% MAC); sister: neutral CG = wing tube center"
+    },
+    "static_margin": {
+      "value": 0.06,
+      "range": [
+        0.05,
+        0.08
+      ],
+      "src": "est"
+    },
+    "thrust_angle_right_deg": {
+      "value": 1,
+      "src": "est; measure"
+    },
+    "thrust_angle_down_deg": {
+      "value": 0,
+      "src": "est; measure"
+    }
+  },
+  "aero": {
+    "airfoil": "symmetric 12-14% (NACA 0012-0014 class)",
+    "CL_alpha_per_rad": {
+      "value": 4.5,
+      "range": [
+        4.2,
+        4.5
+      ],
+      "src": "est (Helmbold, AR 5.09)"
+    },
+    "CL_max": {
+      "value": 1.1,
+      "range": [
+        1.05,
+        1.15
+      ],
+      "src": "est (Re ~3e5)"
+    },
+    "alpha_stall_deg": {
+      "value": 13,
+      "src": "est"
+    },
+    "CD0": {
+      "value": 0.042,
+      "range": [
+        0.035,
+        0.05
+      ],
+      "src": "est"
+    },
+    "oswald_e": {
+      "value": 0.8,
+      "src": "est"
+    },
+    "CL_delta_elevator_per_rad": {
+      "value": 0.5,
+      "src": "est"
+    },
+    "Cm_alpha_per_rad": {
+      "value": -0.27,
+      "src": "est (SM 6% x CL_alpha)"
+    },
+    "Cm_q": {
+      "value": -14,
+      "src": "est (sim-tuned)"
+    },
+    "Cm_delta_e_per_rad": {
+      "value": -1,
+      "src": "est"
+    },
+    "Cl_delta_a_per_rad": {
+      "value": 0.22,
+      "src": "est"
+    },
+    "Cl_p": {
+      "value": -0.45,
+      "src": "est"
+    },
+    "Cl_beta": {
+      "value": -0.02,
+      "src": "est (F3A near-zero dihedral)"
+    },
+    "Cn_beta": {
+      "value": 0.06,
+      "src": "est"
+    },
+    "Cn_r": {
+      "value": -0.1,
+      "src": "est"
+    },
+    "Cn_delta_r_per_rad": {
+      "value": -0.07,
+      "src": "est"
+    },
+    "CY_beta": {
+      "value": -0.35,
+      "src": "est"
+    },
+    "CY_delta_r_per_rad": {
+      "value": 0.15,
+      "src": "est"
+    }
+  },
+  "performance_est": {
+    "stall_speed_ms": 7.8,
+    "cruise_speed_ms": 20,
+    "max_level_speed_ms": 27,
+    "pitch_speed_ms": 30,
+    "static_thrust_N": 24.5,
+    "thrust_to_weight_static": 2.05
+  },
+  "propulsion": {
+    "motor": {
+      "model": "SunnySky X2820 KV860",
+      "kv": 860,
+      "src": "official"
+    },
+    "esc_max_A": {
+      "value": 52,
+      "src": "official"
+    },
+    "prop": {
+      "diameter_in": 12,
+      "pitch_in": 6.5,
+      "src": "official"
+    },
+    "battery": {
+      "cells": 4,
+      "nominal_V": 14.8,
+      "capacity_mAh": [
+        2200,
+        2600
+      ],
+      "src": "official"
+    },
+    "static_thrust_gf_full": {
+      "value": 2500,
+      "range": [
+        2240,
+        2860
+      ],
+      "src": "est (SunnySky KV800/KV920 4S 12x6 bench data interpolated)"
+    },
+    "max_current_A_full": {
+      "value": 41,
+      "src": "est"
+    },
+    "max_power_W_full": {
+      "value": 610,
+      "src": "est"
+    },
+    "loaded_rpm_full": {
+      "value": 10800,
+      "src": "est (KV x V x 0.85)"
+    }
+  },
+  "controls": {
+    "servo": {
+      "model": "Skywing 015HV x4",
+      "torque_kgcm": 3.5,
+      "speed_s_per_60deg": 0.1,
+      "src": "model official; torque/speed est"
+    },
+    "throws_pattern_deg": {
+      "aileron": {
+        "low": 10,
+        "high": 15
+      },
+      "elevator": {
+        "low": 10,
+        "high": 15
+      },
+      "rudder": {
+        "low": 30,
+        "high": 40
+      },
+      "src": "est (F3A practice); sister 3D model high rate: ail 38/37, elev 45-50, rud 45-50"
+    },
+    "expo_pct": {
+      "aileron": 25,
+      "elevator": 25,
+      "rudder": 45,
+      "src": "sister manual 30% / F3A practice"
+    },
+    "rates_pct": {
+      "low": 60,
+      "high": 100,
+      "src": "sister (48in MXS manual)"
+    }
+  },
+  "gear": {
+    "type": "taildragger, carbon main gear, steerable tailwheel",
+    "main_wheel_diameter_m": 0.05,
+    "src": "official type; dimensions est"
+  }
+}

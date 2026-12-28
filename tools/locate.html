@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>locate</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>html,body,#map{height:100%;margin:0}#info{position:absolute;top:8px;left:50px;z-index:1000;background:#fff;padding:4px 8px;font:14px monospace}</style>
+</head><body><div id="map"></div><div id="info">click</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map').setView([37.157,126.731],15);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(map);
+const pts=[];
+map.on('click',e=>{pts.push([e.latlng.lat,e.latlng.lng]);L.marker(e.latlng).addTo(map);document.getElementById('info').textContent=JSON.stringify(pts)});
+map.on('moveend',()=>{const c=map.getCenter();document.title=c.lat.toFixed(5)+','+c.lng.toFixed(5)+' z'+map.getZoom()});
+</script></body></html>

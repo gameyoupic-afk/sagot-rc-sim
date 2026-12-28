@@ -1,0 +1,18 @@
+{
+  "name": "화성 서신면 사곶리 비행장",
+  "pilot": { "lat": 37.15148354, "lon": 126.74257278, "eyeHeight": 1.7 },
+  "runway": {
+    "sw": { "lat": 37.15083364, "lon": 126.74184322 },
+    "ne": { "lat": 37.15249259, "lon": 126.74396753 },
+    "width": 8,
+    "surface": "asphalt"
+  },
+  "radius_m": 3000,
+  "imagery": {
+    "innerRadius_m": 700,
+    "innerZoom": 18,
+    "midZoom": 16,
+    "outerZoom": 14
+  },
+  "attribution": "Imagery © Esri, Maxar, Earthstar Geographics · Elevation: Mapzen/AWS Terrain Tiles (SRTM, NASADEM)"
+}

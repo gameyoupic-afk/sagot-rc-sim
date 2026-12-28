@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사곶리 RC 비행 시뮬레이터</title>
+<meta name="description" content="화성 서신면 사곶리 비행장을 실제 위성영상과 지형으로 재현한 브라우저 RC 비행 시뮬레이터">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="world"></canvas>
+
+<section id="load">
+  <div class="load-box">
+    <div class="brand"><span class="mark">✈</span><h1>사곶리<small>SAGOT-RI RC FIELD</small></h1></div>
+    <p id="load-text">준비 중</p>
+    <div class="track"><div id="load-bar"></div></div>
+    <p class="hint">화성시 서신면 사곶리 비행장 · 실제 위성영상과 지형</p>
+  </div>
+</section>
+
+<main id="hud">
+  <div class="hud-tl">
+    <div class="site">사곶리 비행장</div>
+    <div class="row"><span id="h-speed">0</span><small>km/h</small><span id="h-alt">0</span><small>m</small><span id="h-dist">0</span><small>m 거리</small></div>
+    <div class="row small"><span id="h-input">키보드</span> · <span id="h-cam">조종사 시점</span> · <span id="h-fps">0</span> fps</div>
+  </div>
+  <div class="hud-tr">
+    <div class="meter"><label>스로틀</label><div class="bar"><div id="h-thr"></div></div></div>
+    <div class="sticks"><div class="stick"><div id="st-l" class="dot"></div></div><div class="stick"><div id="st-r" class="dot"></div></div></div>
+  </div>
+  <div class="hud-bl">
+    <button id="b-reset" title="R">리셋</button>
+    <button id="b-cam" title="C">시점</button>
+    <button id="b-editor" title="E">조형물 편집</button>
+    <button id="b-settings" title="Esc">설정</button>
+  </div>
+  <div class="hud-br"><span id="h-msg"></span></div>
+  <div id="crash" class="hidden">추락 · R 키로 리셋</div>
+</main>
+
+<section id="editor" class="panel hidden">
+  <h2>조형물 편집</h2>
+  <p class="desc">지면 클릭: 배치 · 드래그: 이동 · Q / Shift+E: 회전 · Delete: 삭제</p>
+  <div class="field"><label>종류</label><select id="ed-type"></select></div>
+  <div class="field"><label>색상</label><input id="ed-color" type="color" value="#cccccc"></div>
+  <div class="field"><label>선택</label><span id="ed-sel">없음</span></div>
+  <div class="field"><label>방향</label><input id="ed-heading" type="range" min="0" max="359" value="0"><span id="ed-heading-v">0°</span></div>
+  <button id="ed-export" class="gold">JSON 내보내기</button>
+  <textarea id="ed-json" readonly placeholder="내보낸 JSON이 여기에 표시됩니다. data/scene/objects.json 에 붙여넣으세요."></textarea>
+  <button id="ed-close">닫기 (E)</button>
+</section>
+
+<section id="settings" class="hidden">
+  <div class="settings-box">
+    <header>
+      <div class="brand small"><span class="mark">✈</span><div><small>SAGOT-RI RC FIELD</small><h1>일시 정지</h1></div></div>
+      <nav class="tabs">
+        <button class="tab active" data-tab="flight">비행 설정</button>
+        <button class="tab" data-tab="input">조종 입력</button>
+        <button class="tab" data-tab="help">조작 안내</button>
+      </nav>
+      <button id="s-close" class="close">✕</button>
+    </header>
+    <div class="settings-body">
+      <aside class="summary">
+        <div class="photo"></div>
+        <div class="place"><small>비행장</small><b>사곶리</b></div>
+        <div class="stats"><div><small>기체</small><b id="s-aircraft-name">-</b></div><div><small>비행 시간</small><b id="s-time">00:00</b></div></div>
+        <p class="note">설정은 브라우저에 자동 저장됩니다.</p>
+      </aside>
+      <div class="tabpanes">
+        <div class="pane active" data-pane="flight">
+          <h3>비행 환경</h3>
+          <div class="grid">
+            <label class="opt"><span>기체</span><select id="s-aircraft"></select></label>
+            <label class="opt"><span>시각</span><select id="s-time-sel"><option value="8">08:00 · 아침</option><option value="11">11:00</option><option value="14" selected>14:00 · 낮</option><option value="17">17:00 · 저녁</option><option value="18.5">18:30 · 노을</option></select></label>
+            <label class="opt"><span>바람</span><select id="s-wind"><option value="0">무풍</option><option value="2">약함 2 m/s</option><option value="4">보통 4 m/s</option><option value="7">강함 7 m/s</option></select></label>
+            <label class="opt"><span>바람 방향</span><select id="s-wind-dir"><option value="225">남서 (활주로 정면)</option><option value="45">북동</option><option value="315">북서 (측풍)</option><option value="135">남동 (측풍)</option></select></label>
+          </div>
+          <h3>화면</h3>
+          <div class="grid">
+            <label class="opt"><span>그래픽 품질</span><select id="s-quality"><option value="high">높음</option><option value="medium" selected>보통</option><option value="low">낮음</option></select></label>
+            <label class="opt"><span>자동 줌</span><select id="s-zoom"><option value="1">켬</option><option value="0">끔</option></select></label>
+            <label class="opt"><span>줌 세기</span><input id="s-zoom-gain" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+          </div>
+        </div>
+        <div class="pane" data-pane="input">
+          <h3>입력 장치</h3>
+          <div class="grid">
+            <label class="opt"><span>입력 소스</span><select id="s-source"><option value="auto">자동 (연결되면 조종기)</option><option value="gamepad">조종기 / 게임패드</option><option value="keyboard">키보드</option></select></label>
+            <label class="opt"><span>장치 종류</span><select id="s-devtype"><option value="tx">실제 송신기 (USB)</option><option value="pad">게임패드</option></select></label>
+            <label class="opt"><span>스틱 모드</span><select id="s-mode"><option value="2">모드 2</option><option value="1">모드 1</option></select></label>
+            <label class="opt"><span>연결 상태</span><b id="s-pad">없음</b></label>
+          </div>
+          <h3>채널 보정 <small>(스틱을 움직이면 자동 감지)</small></h3>
+          <div class="grid cal">
+            <div class="opt"><span>에일러론</span><b id="cal-ail">축 0</b><button data-cal="ail">감지</button><label><input type="checkbox" id="inv-ail">반전</label></div>
+            <div class="opt"><span>엘리베이터</span><b id="cal-ele">축 1</b><button data-cal="ele">감지</button><label><input type="checkbox" id="inv-ele">반전</label></div>
+            <div class="opt"><span>스로틀</span><b id="cal-thr">축 2</b><button data-cal="thr">감지</button><label><input type="checkbox" id="inv-thr">반전</label></div>
+            <div class="opt"><span>러더</span><b id="cal-rud">축 3</b><button data-cal="rud">감지</button><label><input type="checkbox" id="inv-rud">반전</label></div>
+          </div>
+          <div class="axes" id="axes"></div>
+          <h3>레이트 · Expo <small>(게임패드·키보드일 때만 적용, 송신기는 송신기 설정 사용)</small></h3>
+          <div class="grid">
+            <label class="opt"><span>에일러론 타각</span><input id="r-ail" type="range" min="5" max="45" value="15"><b id="r-ail-v">15°</b></label>
+            <label class="opt"><span>엘리베이터 타각</span><input id="r-ele" type="range" min="5" max="50" value="15"><b id="r-ele-v">15°</b></label>
+            <label class="opt"><span>러더 타각</span><input id="r-rud" type="range" min="10" max="50" value="40"><b id="r-rud-v">40°</b></label>
+            <label class="opt"><span>Expo</span><input id="r-expo" type="range" min="0" max="0.7" step="0.05" value="0.25"><b id="r-expo-v">25%</b></label>
+          </div>
+        </div>
+        <div class="pane" data-pane="help">
+          <h3>키보드 (모드 2)</h3>
+          <ul class="help">
+            <li><b>← →</b> 에일러론</li><li><b>↑ ↓</b> 엘리베이터 (↓ 당김 = 기수 상승)</li><li><b>A D</b> 러더</li><li><b>W S</b> 스로틀 증감, <b>0</b> 아이들, <b>1</b> 풀</li>
+            <li><b>Space</b> 브레이크</li><li><b>R</b> 리셋 · <b>C</b> 시점 · <b>E</b> 조형물 편집 · <b>P</b> 일시정지 · <b>Esc</b> 설정</li>
+          </ul>
+          <h3>송신기 연결</h3>
+          <ul class="help">
+            <li>EdgeTX/OpenTX(RadioMaster, FrSky, Jumper): USB 케이블 연결 후 "USB Joystick" 선택</li>
+            <li>Futaba/Spektrum/Flysky: 트레이너 포트용 USB 시뮬레이터 동글 사용</li>
+            <li>연결 후 "조종 입력" 탭에서 스틱을 움직여 채널을 감지하세요</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <footer>
+      <span class="credit" id="attribution"></span>
+      <button id="s-resume" class="gold">비행 계속 →</button>
+    </footer>
+  </div>
+</section>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

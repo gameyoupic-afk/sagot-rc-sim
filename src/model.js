@@ -1,0 +1,120 @@
+// Aircraft visual models. 'procedural' builds an F3A-pattern-style airframe from primitives sized by the params;
+// 'gltf' loads a file. Returns a THREE.Group whose +x is nose, +y up, +z right wing, origin at CG.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const val = (p) => (p && typeof p === 'object' && 'value' in p ? p.value : p);
+
+function mat(color, rough = 0.35) {
+  return new THREE.MeshPhysicalMaterial({ color, roughness: rough, metalness: 0.05, clearcoat: 0.6, clearcoatRoughness: 0.3 });
+}
+
+/** Tapered wing panel: root chord cr, tip chord ct, half-span s, thickness t. Extends along +z from x-centre. */
+function wingPanel(cr, ct, s, t, material, sweepLE = 0) {
+  const shapeTop = [];
+  // simple airfoil-ish cross-section via extruded box with rounded LE: approximate with a scaled box geometry per span station
+  const geo = new THREE.BufferGeometry();
+  const N = 10; // chord stations
+  const verts = [], idx = [];
+  const sect = (z, chord, xLead) => {
+    const ring = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N; const x = xLead - u * chord; // from LE back
+      const th = t * chord * (1 - Math.pow(2 * u - 1, 2)) * (u < 0.3 ? 0.95 + 0.17 * u : 1); // symmetric thickness distribution
+      ring.push([x, th / 2, z], [x, -th / 2, z]);
+    }
+    return ring;
+  };
+  const stations = 6;
+  const rings = [];
+  for (let j = 0; j <= stations; j++) {
+    const f = j / stations, z = f * s, chord = cr + (ct - cr) * f, xLead = cr * 0.25 - sweepLE * f - (chord - cr) * 0.25;
+    rings.push(sect(z, chord, xLead));
+  }
+  for (const r of rings) for (const v of r) verts.push(...v);
+  const per = rings[0].length;
+  for (let j = 0; j < stations; j++) for (let i = 0; i < per - 2; i += 2) {
+    const a = j * per + i, b = a + 2, c = a + per, d = c + 2; // top surface
+    idx.push(a, c, b, b, c, d);
+    const a2 = a + 1, b2 = b + 1, c2 = c + 1, d2 = d + 1; // bottom
+    idx.push(a2, b2, c2, b2, d2, c2);
+  }
+  // tip cap
+  const last = stations * per;
+  for (let i = 0; i < per - 2; i += 2) idx.push(last + i, last + i + 1, last + i + 2, last + i + 2, last + i + 1, last + i + 3);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, material); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
+export function buildProcedural(params, spec) {
+  const g = params.geometry;
+  const b = val(g.wing_span_m), S = val(g.wing_area_m2), L = val(g.length_m);
+  const liv = spec.livery || {};
+  const base = mat(liv.base || '#f2f2f2'), accent = mat(liv.accent || '#d7262b'), accent2 = mat(liv.accent2 || '#1b3f9c'), dark = mat(liv.bottom || '#222', 0.5);
+  const root = new THREE.Group();
+  const cgx = 0; // origin at CG
+
+  // Fuselage: lofted boxes (nose, mid, tail boom) along x. Nose at +x.
+  const fus = new THREE.Group();
+  const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.22, 16), base); nose.rotation.z = -Math.PI / 2; nose.position.x = 0.36; fus.add(nose);
+  const mid = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.11), base); mid.position.x = 0.04; fus.add(mid);
+  const tailBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.055, 0.62, 10), base); tailBoom.rotation.z = -Math.PI / 2; tailBoom.position.set(-0.48, 0.01, 0); fus.add(tailBoom);
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.09, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x334455, roughness: 0.1, metalness: 0.2, transmission: 0.3, transparent: true, opacity: 0.85 }));
+  canopy.scale.set(2.0, 0.9, 0.6); canopy.position.set(0.0, 0.06, 0); fus.add(canopy);
+  const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.0225, 0.07, 16), accent); spinner.rotation.z = -Math.PI / 2; spinner.position.x = 0.5; fus.add(spinner);
+  fus.children.forEach((c) => { c.castShadow = true; c.receiveShadow = true; });
+  root.add(fus);
+
+  // Wing: pattern planform: root chord from S and span, taper 0.6
+  const cr = (2 * S / b) / (1 + 0.6), ct = cr * 0.6;
+  const wingR = wingPanel(cr, ct, b / 2, 0.13, base, 0.04); wingR.position.set(cgx + cr * 0.05, -0.01, 0);
+  const wingL = wingR.clone(); wingL.scale.z = -1;
+  root.add(wingR, wingL);
+  // accent stripes on wing (thin decals)
+  for (const sgn of [1, -1]) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(cr * 0.5, 0.004, b * 0.2), sgn > 0 ? accent : accent2);
+    st.position.set(cgx - cr * 0.12, 0.012, sgn * b * 0.3); root.add(st);
+    const stb = new THREE.Mesh(new THREE.BoxGeometry(cr * 0.5, 0.004, b * 0.2), dark);
+    stb.position.set(cgx - cr * 0.12, -0.016, sgn * b * 0.3); root.add(stb);
+  }
+  // Tail
+  const hs = wingPanel(0.17, 0.11, 0.23, 0.1, accent2, 0.03); hs.position.set(-0.72, 0.01, 0); const hsL = hs.clone(); hsL.scale.z = -1; root.add(hs, hsL);
+  const vs = wingPanel(0.2, 0.09, 0.2, 0.1, accent, 0.09); vs.rotation.x = -Math.PI / 2; vs.position.set(-0.7, 0.02, 0); root.add(vs);
+  // Gear
+  const legMat = mat('#111', 0.6);
+  for (const sgn of [1, -1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.17, 0.008), legMat); leg.position.set(0.06, -0.1, sgn * 0.08); leg.rotation.x = sgn * 0.35; root.add(leg);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 14), legMat); wheel.rotation.x = Math.PI / 2; wheel.position.set(0.06, -0.185, sgn * 0.115); root.add(wheel);
+    const pant = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 8), accent); pant.scale.set(1.5, 1, 0.5); pant.position.set(0.06, -0.165, sgn * 0.11); root.add(pant);
+  }
+  const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.01, 10), legMat); tw.rotation.x = Math.PI / 2; tw.position.set(-0.78, -0.07, 0); root.add(tw);
+  // Prop disc (spinning blur) + static blades
+  const prop = new THREE.Group(); prop.position.x = 0.47;
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.3, 0.022), legMat); prop.add(blade);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.152, 32), new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.0, side: THREE.DoubleSide })); disc.rotation.y = Math.PI / 2; prop.add(disc);
+  root.add(prop);
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  root.userData.prop = prop; root.userData.propDisc = disc; root.userData.propBlade = blade;
+  root.userData.surfaces = {}; // control surface animation hooks (added later for glTF models)
+  return root;
+}
+
+export async function loadModel(params, spec) {
+  if (spec.type === 'gltf') {
+    const gltf = await new GLTFLoader().loadAsync(spec.url);
+    const g = gltf.scene; g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    if (spec.scale) g.scale.setScalar(spec.scale);
+    return g;
+  }
+  return buildProcedural(params, spec);
+}
+
+/** Per-frame visual update: prop spin/blur. */
+export function animateModel(model, rpmFrac, dt) {
+  const p = model.userData.prop; if (!p) return;
+  p.rotation.x += rpmFrac * 300 * dt;
+  model.userData.propDisc.material.opacity = Math.min(0.35, rpmFrac * 0.5);
+  model.userData.propBlade.visible = rpmFrac < 0.15;
+}
